@@ -40,6 +40,15 @@ const Blog = defineDocumentType(() => ({
       type: "list",
       of: { type: "string" },
     },
+    // Optional SEO fields written by Blog Studio (older posts simply omit them)
+    seoTitle: { type: "string" },
+    focusKeyword: { type: "string" },
+    keywords: {
+      type: "list",
+      of: { type: "string" },
+    },
+    imageAlt: { type: "string" },
+    faqs: { type: "json" },
   },
   computedFields: {
     url: {
