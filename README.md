@@ -136,15 +136,26 @@ The status bar shows whether the model server is reachable and lets you pick any
 
 ### 4. Generate and publish a blog
 
-1. **Topic & brief:** enter a topic (required), plus an optional focus keyword, secondary keywords, tone, length, audience and your own notes or facts.
-2. Click **Generate outline**. Wikipedia research runs first if enabled. Review and edit the outline (`## section`, `### subsection`, `- point`), then click **Write article from outline**. You can also use **Generate full blog** to skip the outline review.
-3. **Edit** the Markdown and use **Preview**, which shows the rendered post and confirms it compiles as MDX.
-4. Review the **SEO metadata** and the checklist score, and regenerate the metadata if you change the article a lot.
-5. Choose or upload a **featured image** and check its alt text.
-6. **Insert internal links** to related posts.
-7. Click **Save draft**. Drafts and history are under **Drafts & history**.
-8. Click **Publish…**, choose *now* or *schedule*, tick the review box, and confirm. This creates `content/<slug>/index.mdx`. In dev it appears at `/blogs/<slug>` right away.
-9. Deploy as usual:
+**Quickest way: from 2-3 links**
+
+1. Paste 1-3 article or docs URLs about your subject into **Reference links** (one per line).
+2. Click **Generate blog from links**. The studio reads the pages, works out the topic, focus keyword, related keywords, audience and tone, then writes an outline and the full article. The pages are the main source; the AI is told to rewrite everything in its own words and never copy sentences, and your links are listed under "Further Reading".
+3. Review the article against the sources, then follow the steps below from step 2.
+
+Only public pages can be read: pages behind a login, pages that need JavaScript to show their text, and local/private network addresses are skipped with a message. About 4,000 characters of main text are used from each page.
+
+**Or from a topic:** open **Optional settings**, enter a topic (and optionally keywords, tone, length, audience, notes), then use **Generate outline** or **Generate full blog from topic**. These fields also override what is worked out from links.
+
+**Then, for either way:**
+
+1. If you generated an outline first, review and edit it (`## section`, `### subsection`, `- point`), then click **Write article from outline**.
+2. **Edit** the Markdown and use **Preview**, which shows the rendered post and confirms it compiles as MDX.
+3. Review the **SEO metadata** and the checklist score, and regenerate the metadata if you change the article a lot.
+4. Choose or upload a **featured image** and check its alt text.
+5. **Insert internal links** to related posts.
+6. Click **Save draft**. Drafts and history are under **Drafts & history**.
+7. Click **Publish…**, choose *now* or *schedule*, tick the review box, and confirm. This creates `content/<slug>/index.mdx`. In dev it appears at `/blogs/<slug>` right away.
+8. Deploy as usual:
 
    ```bash
    git add content/<slug> public/blogs/studio
@@ -178,7 +189,7 @@ The site is statically generated, so a scheduled post (future `publishedAt`) is 
 npm run test:studio
 ```
 
-21 tests using Node's built-in test runner. They cover SEO scoring, slugs, FAQ and JSON-LD schema, MDX escaping and validation, front-matter round-trips, access control, the Ollama and OpenAI-compatible streaming clients (against a local protocol-compatible test server), the full outline → article → SEO → draft → publish pipeline, scheduling, overwrite protection and internal links.
+28 tests using Node's built-in test runner. They cover SEO scoring, slugs, FAQ and JSON-LD schema, MDX escaping and validation, front-matter round-trips, access control, the Ollama and OpenAI-compatible streaming clients (against a local protocol-compatible test server), the full outline → article → SEO → draft → publish pipeline, scheduling, overwrite protection, internal links, and reference-link reading (text extraction and blocking of private network addresses).
 
 ### Changes to the existing site (backward-compatible)
 

@@ -1,5 +1,5 @@
 import { chat, chatJson } from "./llm";
-import { outlinePrompt, introPrompt, sectionPrompt, conclusionPrompt, faqPrompt, seoPrompt } from "./prompts";
+import { outlinePrompt, introPrompt, sectionPrompt, conclusionPrompt, faqPrompt, seoPrompt, briefFromReferencesPrompt } from "./prompts";
 import { normalizeOutline } from "./outline";
 import { normalizeSectionBody, escapeForMdx } from "./mdx";
 import { slugify, LIMITS } from "./seo";
@@ -26,11 +26,12 @@ export function parseBrief(body) {
     researchNotes: str(body.researchNotes, { field: "Research notes", max: 8000 }),
     research: (Array.isArray(body.research) ? body.research : [])
       .slice(0, 6)
-      .filter((s) => s && typeof s.url === "string" && /^https:\/\//.test(s.url))
+      .filter((s) => s && typeof s.url === "string" && /^https?:\/\//.test(s.url))
       .map((s) => ({
         title: String(s.title || "").slice(0, 200),
         url: s.url.slice(0, 500),
-        extract: String(s.extract || "").slice(0, 1500),
+        // reference pages carry more text than Wikipedia summaries
+        extract: String(s.extract || "").slice(0, s.source === "Reference link" ? 4000 : 1500),
         source: String(s.source || "Wikipedia").slice(0, 50),
       })),
     model: str(body.model, { field: "Model", max: 120 }) || undefined,
@@ -63,7 +64,7 @@ function sourcesMarkdown(sources) {
   if (!sources.length) return "";
   return [
     "## Further Reading",
-    "Background sources consulted while preparing this article:",
+    "Sources consulted while preparing this article:",
     sources.map((s) => `- [${escapeForMdx(s.title).replace(/[[\]]/g, "")}](${s.url}) - ${s.source}`).join("\n"),
   ].join("\n\n");
 }
@@ -182,5 +183,41 @@ export function assertOutline(outline) {
     return normalizeOutline(outline);
   } catch (e) {
     throw new StudioError(`Invalid outline: ${e.message}`);
+  }
+}
+
+/**
+ * Work out a brief (topic, keywords, audience, tone) from reference pages, so
+ * the author only has to paste links. Falls back to the first page title if
+ * the model's answer is unusable.
+ */
+export async function briefFromReferences(sources, { model, signal } = {}) {
+  const fallback = {
+    topic: (sources[0]?.title || "").replace(/\s+[|–—-]\s+[^|–—-]+$/, "").trim().slice(0, 200),
+    focusKeyword: "",
+    keywords: [],
+    audience: "",
+    tone: "technical",
+  };
+  try {
+    return await chatJson(
+      briefFromReferencesPrompt(sources),
+      (d) => {
+        const topic = String(d?.topic || "").trim();
+        if (topic.length < 5) throw new Error("Missing topic.");
+        return {
+          topic: topic.slice(0, 200),
+          focusKeyword: String(d.focusKeyword || "").trim().toLowerCase().slice(0, 80),
+          keywords: (Array.isArray(d.keywords) ? d.keywords : []).map((k) => String(k).trim()).filter((k) => k && k.length <= 80).slice(0, 8),
+          audience: String(d.audience || "").trim().slice(0, 200),
+          tone: Object.keys(TONES).includes(d.tone) ? d.tone : "technical",
+        };
+      },
+      { model, signal }
+    );
+  } catch (err) {
+    if (err?.status === 499) throw err;
+    if (!fallback.topic || fallback.topic.length < 3) throw err;
+    return fallback;
   }
 }

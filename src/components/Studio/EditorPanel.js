@@ -10,7 +10,7 @@ export default function EditorPanel({ draft, update, busy, progress, stats, onCa
   const [preview, setPreview] = useState(null);
   const [previewError, setPreviewError] = useState("");
   const [loadingPreview, setLoadingPreview] = useState(false);
-  const generating = busy === "generate" || busy === "quick";
+  const generating = busy === "generate" || busy === "quick" || busy === "links";
 
   if (!draft.content && !generating) return null;
 

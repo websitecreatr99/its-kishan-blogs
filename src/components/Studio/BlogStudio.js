@@ -23,7 +23,7 @@ function emptyDraft() {
   return {
     id: null,
     topic: "",
-    brief: { focusKeyword: "", keywords: "", audience: "", tone: "professional", length: "medium", researchNotes: "" },
+    brief: { focusKeyword: "", keywords: "", audience: "", tone: "professional", length: "medium", researchNotes: "", referenceUrls: "" },
     research: [],
     outlineText: "",
     content: "",
@@ -204,10 +204,11 @@ export default function BlogStudio() {
     }
   }
 
-  async function buildOutline() {
-    const d = draftRef.current;
+  async function buildOutline(d = draftRef.current) {
     let research = d.research;
-    if (useResearch && research.length === 0) {
+    const hasReferences = research.some((s) => s.source === "Reference link");
+    // Reference links are the primary source; Wikipedia is only used without them.
+    if (useResearch && !hasReferences && research.length === 0) {
       setProgress({ label: "Researching topic on Wikipedia…" });
       research = await runResearch(d);
     }
@@ -248,10 +249,9 @@ export default function BlogStudio() {
     return saved;
   }
 
-  async function runGeneration(outline, research) {
+  async function runGeneration(outline, research, d = draftRef.current) {
     const controller = new AbortController();
     abortRef.current = controller;
-    const d = draftRef.current;
     let finalEvent = null;
     await apiStream(
       "/generate",
@@ -315,6 +315,58 @@ export default function BlogStudio() {
     try {
       const { outline, research } = await buildOutline();
       await runGeneration(outline, research);
+    } catch (e) {
+      handleError(e);
+    } finally {
+      setBusy(null);
+      setProgress(null);
+      abortRef.current = null;
+    }
+  }
+
+  /** Links-only flow: read the pages, work out the brief, then outline + write. */
+  async function onGenerateFromLinks() {
+    const d0 = draftRef.current;
+    const urls = String(d0.brief.referenceUrls || "")
+      .split(/[\s,]+/)
+      .map((u) => u.trim())
+      .filter(Boolean);
+    if (!urls.length) {
+      setError("Paste 1 to 3 links (one per line) first.");
+      return;
+    }
+    if (urls.length > 3) {
+      setError("Use at most 3 reference links.");
+      return;
+    }
+    if (d0.content && !window.confirm("Replace the current article with a newly generated one?")) return;
+    setBusy("links");
+    setError("");
+    setNotice("");
+    try {
+      setProgress({ label: `Reading ${urls.length} reference link${urls.length > 1 ? "s" : ""}…` });
+      const r = await apiSend("/references", { urls, model, deriveBrief: !d0.topic.trim() });
+      if (r.errors.length) {
+        setNotice(`Skipped ${r.errors.length} link${r.errors.length > 1 ? "s" : ""}:\n${r.errors.map((e) => `${e.url} - ${e.error}`).join("\n")}`);
+      }
+      const b = r.brief || {};
+      // Only fill fields the author left empty.
+      const d = {
+        ...d0,
+        topic: d0.topic.trim() || b.topic || "",
+        brief: {
+          ...d0.brief,
+          focusKeyword: d0.brief.focusKeyword || b.focusKeyword || "",
+          keywords: d0.brief.keywords || toText(b.keywords),
+          audience: d0.brief.audience || b.audience || "",
+          tone: d0.brief.tone === "professional" && b.tone ? b.tone : d0.brief.tone,
+        },
+        research: r.sources,
+      };
+      setDraft(d);
+      setDirty(true);
+      const { outline, research } = await buildOutline(d);
+      await runGeneration(outline, research, d);
     } catch (e) {
       handleError(e);
     } finally {
@@ -559,9 +611,10 @@ export default function BlogStudio() {
               onResearch={onResearch}
               onOutline={onOutline}
               onQuickGenerate={onQuickGenerate}
+              onGenerateFromLinks={onGenerateFromLinks}
               onRemoveSource={(url) => update((d) => ({ ...d, research: d.research.filter((s) => s.url !== url) }))}
             />
-            {busy === "quick" && !draft.content && progress && (
+            {(busy === "quick" || busy === "links") && !draft.content && progress && (
               <Notice kind="info">{progress.label}</Notice>
             )}
             <OutlinePanel draft={draft} update={update} busy={busy} llmReady={llmReady} onWrite={onWrite} onRegenerate={onOutline} />

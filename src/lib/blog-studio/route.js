@@ -26,6 +26,7 @@ export function parseDraftInput(body) {
   }
   const credit = image?.credit && typeof image.credit === "object" ? image.credit : null;
   const safeUrl = (u) => (typeof u === "string" && /^https:\/\//.test(u) ? u.slice(0, 500) : undefined);
+  const httpUrl = (u) => (typeof u === "string" && /^https?:\/\//.test(u) ? u.slice(0, 500) : undefined);
 
   return {
     ...(body.id ? { id: assertDraftId(body.id) } : {}),
@@ -37,12 +38,13 @@ export function parseDraftInput(body) {
       tone: Object.keys(TONES).includes(body.brief?.tone) ? body.brief.tone : "professional",
       length: Object.keys(LENGTHS).includes(body.brief?.length) ? body.brief.length : "medium",
       researchNotes: str(body.brief?.researchNotes, { field: "Research notes", max: 8000 }),
+      referenceUrls: str(body.brief?.referenceUrls, { field: "Reference links", max: 3000 }),
     },
     model: str(body.model, { field: "Model", max: 120 }),
     research: (Array.isArray(body.research) ? body.research : []).slice(0, 6).map((s) => ({
       title: String(s?.title || "").slice(0, 200),
-      url: safeUrl(s?.url) || "",
-      extract: String(s?.extract || "").slice(0, 1500),
+      url: httpUrl(s?.url) || "",
+      extract: String(s?.extract || "").slice(0, s?.source === "Reference link" ? 4000 : 1500),
       source: String(s?.source || "").slice(0, 50),
     })).filter((s) => s.url),
     outlineText: str(body.outlineText, { field: "Outline", max: 20000 }),
