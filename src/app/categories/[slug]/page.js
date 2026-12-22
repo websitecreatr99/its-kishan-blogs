@@ -1,10 +1,14 @@
 
-import { allBlogs } from "contentlayer/generated";
+import { allBlogs as everyBlog } from "contentlayer/generated";
 import BlogLayoutThree from "@/src/components/Blog/BlogLayoutThree";
 import Categories from "@/src/components/Blog/Categories";
 import GithubSlugger, { slug } from "github-slugger";
+import { liveBlogs } from "@/src/utils";
 
 const slugger = new GithubSlugger();
+
+// Hide unpublished and scheduled (future-dated) posts
+const allBlogs = liveBlogs(everyBlog);
 
 export async function generateStaticParams() {
   const categories = [];

@@ -41,3 +41,6 @@ next-env.d.ts
 /public/sitemap.xml
 /public/sitemap-0.xml
 
+
+# Blog Studio local data (drafts + generation history)
+/.blog-studio/

@@ -73,6 +73,120 @@ You can start editing the page by modifying `app/page.js`. The page auto-updates
 
 This project uses [`next/font`](https://nextjs.org/docs/basic-features/font-optimization) to automatically optimize and load Inter, a custom Google Font.
 
+## AI Blog Studio (automated blog writing)
+
+A local dashboard at **`/studio`** that turns a topic or keyword into a complete, SEO-optimised MDX post for this site. It runs on **free, open-source models on your own machine** (Ollama by default) and uses no paid APIs.
+
+**Workflow:** topic → optional Wikipedia research → AI outline (editable) → full article (written section by section) → conclusion + FAQs → SEO metadata → featured image → internal links → your review → save draft → publish or schedule.
+
+### What it does
+
+| Area | Features |
+| --- | --- |
+| Generation | Outline, intro, H2/H3 sections, conclusion, FAQs; 6 tones; short, medium or long length; live progress and cancel |
+| Honesty | Prompts forbid invented stats, quotes and sources. Wikipedia research is shown separately as linked "Researched" sources, and your own notes are treated as ground truth. Publishing requires ticking "I reviewed and fact-checked this" |
+| SEO | SEO title, meta description, focus and related keywords, slug, tags, image alt text, internal-link suggestions, FAQPage + BlogPosting JSON-LD, canonical URL, and a live 0–100 checklist (lengths, keyword placement and density/stuffing, headings, readability, repetition, links, image, FAQs) |
+| Images | Search Openverse (no key), Unsplash and Pexels (free keys), or upload your own JPEG/PNG/WebP. The selected image is optimised to WebP in `public/blogs/studio/` and its attribution is added to the post |
+| Publishing | Drafts are saved in `.blog-studio/` (git-ignored, never public). Includes preview with a real MDX compile check. Publishing writes `content/<slug>/index.mdx` only after you confirm; scheduling sets a future `publishedAt` |
+| History | Every outline, generation, draft, publish and error is logged with model, duration and word count |
+
+Nothing is ever published automatically.
+
+### 1. Install Ollama and a model (free)
+
+1. Download Ollama from https://ollama.com/download (Windows, macOS, Linux) and install it. It runs in the background on `http://127.0.0.1:11434`. If it is not running, start it with `ollama serve`.
+2. Pull a model:
+
+   ```bash
+   ollama pull llama3.1:8b      # default, good all-rounder
+   # alternatives
+   ollama pull qwen2.5:7b       # strong at structure / JSON
+   ollama pull gemma3:12b       # better prose, needs more RAM
+   ```
+
+| Model size | RAM (CPU only) | GPU VRAM | Speed for a ~1,500-word post* |
+| --- | --- | --- | --- |
+| 3–4B (e.g. `llama3.2:3b`) | 8 GB | 4 GB | fastest, weaker writing |
+| 7–8B (recommended) | 16 GB | 6–8 GB | ~1–3 min on GPU, ~5–15 min on CPU |
+| 12–14B | 24–32 GB | 10–12 GB | slower, better quality |
+
+\*Rough estimates; they vary a lot with hardware. Local models have **no usage limits or cost**, only your hardware's speed.
+
+**Alternative:** any OpenAI-compatible local server (LM Studio, llama.cpp `llama-server`, vLLM, LocalAI, Jan). Set `LLM_PROVIDER=openai-compatible`, `OPENAI_COMPATIBLE_BASE_URL` and `OPENAI_COMPATIBLE_MODEL`.
+
+**Without any AI** the studio still works: use **Start blank article** to write manually and still get the SEO checklist, metadata fields, images, internal links, preview, drafts and publishing.
+
+### 2. Configure
+
+```bash
+cp .env.example .env.local   # then edit; every studio setting is optional
+```
+
+Key settings (see `.env.example` for all of them): `OLLAMA_MODEL`, `BLOG_STUDIO_AUTHOR`, `UNSPLASH_ACCESS_KEY`, `PEXELS_API_KEY`, `BLOG_STUDIO_PASSWORD`.
+
+### 3. Run
+
+```bash
+npm install
+npm run dev
+# open http://localhost:3000/studio
+```
+
+The status bar shows whether the model server is reachable and lets you pick any installed model.
+
+### 4. Generate and publish a blog
+
+1. **Topic & brief:** enter a topic (required), plus an optional focus keyword, secondary keywords, tone, length, audience and your own notes or facts.
+2. Click **Generate outline**. Wikipedia research runs first if enabled. Review and edit the outline (`## section`, `### subsection`, `- point`), then click **Write article from outline**. You can also use **Generate full blog** to skip the outline review.
+3. **Edit** the Markdown and use **Preview**, which shows the rendered post and confirms it compiles as MDX.
+4. Review the **SEO metadata** and the checklist score, and regenerate the metadata if you change the article a lot.
+5. Choose or upload a **featured image** and check its alt text.
+6. **Insert internal links** to related posts.
+7. Click **Save draft**. Drafts and history are under **Drafts & history**.
+8. Click **Publish…**, choose *now* or *schedule*, tick the review box, and confirm. This creates `content/<slug>/index.mdx`. In dev it appears at `/blogs/<slug>` right away.
+9. Deploy as usual:
+
+   ```bash
+   git add content/<slug> public/blogs/studio
+   git commit -m "Add blog post: <slug>"
+   git push        # Vercel builds and deploys
+   ```
+
+### Scheduled publishing
+
+The site is statically generated, so a scheduled post (future `publishedAt`) is hidden from the home page, categories and its own URL until the **first build after that date**. Any deploy after the date publishes it. To automate this, create a free Vercel Deploy Hook (Project → Settings → Git → Deploy Hooks) and call it daily from any free scheduler (for example a GitHub Actions `schedule` workflow running `curl -X POST "$VERCEL_DEPLOY_HOOK"`).
+
+### External services and limits (all free)
+
+| Service | Key | Limits / terms |
+| --- | --- | --- |
+| Ollama / local LLM | none | runs on your hardware; unlimited, but speed depends on CPU/GPU |
+| Wikipedia API (research) | none | modest request rate; 1 search + up to 4 summaries per topic. Content is CC BY-SA |
+| Openverse (images) | none | anonymous rate limits (small burst/day quotas). Images are openly licensed and need attribution, which is added automatically |
+| Unsplash (images) | free | 50 requests/hour in demo mode. Attribution is added and the download endpoint is triggered as their API guidelines require. Review https://unsplash.com/api-terms |
+| Pexels (images) | free | 200 requests/hour and 20,000/month by default. Credit is added. See https://www.pexels.com/api/documentation/ |
+
+### Security
+
+- The studio and its API (`/api/studio/*`) return 404 in production unless `BLOG_STUDIO_ENABLED=true`. Hosted platforms like Vercel cannot write files anyway, so use the studio locally.
+- Without `BLOG_STUDIO_PASSWORD`, only `localhost` requests are accepted. Every API call needs a custom header, which blocks cross-site request forgery from other websites.
+- API keys stay server-side and are never sent to the browser. Image downloads are looked up by provider ID, never from a URL the browser sends.
+
+### Tests
+
+```bash
+npm run test:studio
+```
+
+21 tests using Node's built-in test runner. They cover SEO scoring, slugs, FAQ and JSON-LD schema, MDX escaping and validation, front-matter round-trips, access control, the Ollama and OpenAI-compatible streaming clients (against a local protocol-compatible test server), the full outline → article → SEO → draft → publish pipeline, scheduling, overwrite protection and internal links.
+
+### Changes to the existing site (backward-compatible)
+
+- `contentlayer.config.js`: adds optional front-matter fields `seoTitle`, `focusKeyword`, `keywords`, `imageAlt`, `faqs`. Existing posts are unaffected.
+- Post page: uses `seoTitle`, `keywords` and `imageAlt` when present, adds a canonical URL and FAQPage JSON-LD.
+- Home, categories and post pages hide posts with `isPublished: false` or a future `publishedAt`. All current posts are published and past-dated, so nothing changes today.
+- Sitemap and robots exclude `/studio`.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

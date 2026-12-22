@@ -2,10 +2,15 @@ import BlogDetails from "@/src/components/Blog/BlogDetails";
 import RenderMdx from "@/src/components/Blog/RenderMdx";
 import Tag from "@/src/components/Elements/Tag";
 import siteMetadata from "@/src/utils/siteMetaData";
-import { allBlogs } from "contentlayer/generated";
+import { allBlogs as everyBlog } from "contentlayer/generated";
 import { slug } from "github-slugger";
 import Image from "next/image";
 import { notFound } from "next/navigation";
+import { liveBlogs } from "@/src/utils";
+import { buildFaqSchema } from "@/src/lib/blog-studio/seo";
+
+// Unpublished and scheduled (future-dated) posts are not built
+const allBlogs = liveBlogs(everyBlog);
 
 // Every post is generated at build time; unknown slugs go straight to the 404 page
 export const dynamicParams = false;
@@ -37,11 +42,17 @@ export async function generateMetadata(props) {
 
   const authors = blog?.author ? [blog.author] : siteMetadata.author;
 
+  // Optional SEO fields (added by Blog Studio); older posts fall back to title/tags.
+  const seoTitle = blog.seoTitle || blog.title;
+  const keywords = blog.keywords?.length ? blog.keywords : blog.tags;
+
   return {
-    title: blog.title,
+    title: seoTitle,
     description: blog.description,
+    ...(keywords?.length ? { keywords } : {}),
+    alternates: { canonical: blog.url },
     openGraph: {
-      title: blog.title,
+      title: seoTitle,
       description: blog.description,
       url: siteMetadata.siteUrl + blog.url,
       siteName: siteMetadata.title,
@@ -54,7 +65,7 @@ export async function generateMetadata(props) {
     },
     twitter: {
       card: "summary_large_image",
-      title: blog.title,
+      title: seoTitle,
       description: blog.description,
       images: ogImages,
     },
@@ -90,15 +101,28 @@ export default async function BlogPage(props) {
         "@type": "Person",
         "name": blog?.author ? [blog.author] : siteMetadata.author,
         "url": siteMetadata.twitter,
-      }]
+      }],
+    ...(blog.keywords?.length ? { "keywords": blog.keywords.join(", ") } : {}),
   }
+
+  // FAQPage structured data for posts that define `faqs` in front matter
+  const faqJsonLd = buildFaqSchema(blog.faqs);
+
+  // Escape "<" so content can never close the script tag early
+  const toJsonLd = (data) => JSON.stringify(data).replace(/</g, "\\u003c");
 
   return (
     <>
     <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: toJsonLd(jsonLd) }}
       />
+    {faqJsonLd ? (
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: toJsonLd(faqJsonLd) }}
+      />
+    ) : null}
        <article>
       <div className="mb-8 text-center relative w-full h-[70vh] bg-dark">
         <div className="w-full z-10 flex flex-col items-center justify-center absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
@@ -118,7 +142,7 @@ export default async function BlogPage(props) {
           src={blog.image.filePath.replace("../public", "")}
           placeholder="blur"
           blurDataURL={blog.image.blurhashDataUrl}
-          alt={blog.title}
+          alt={blog.imageAlt || blog.title}
           width={blog.image.width}
           height={blog.image.height}
           className="aspect-square w-full h-full object-cover object-center"
