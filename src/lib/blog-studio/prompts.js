@@ -28,10 +28,20 @@ ${STYLE_RULES}`;
 
 export function researchBlock(sources = [], notes = "") {
   const parts = [];
-  if (sources.length) {
+  const refs = sources.filter((s) => s.source === "Reference link");
+  const wiki = sources.filter((s) => s.source !== "Reference link");
+  if (refs.length) {
+    parts.push(
+      "REFERENCE PAGES chosen by the author. These are your PRIMARY source: base the article's facts, steps and examples on them, " +
+        "combine and organise them, and add genuine explanation. Rewrite everything in your own words - never copy sentences or paragraphs verbatim. " +
+        "Do not mention or attribute claims to these pages in the text (they are credited in a reference list).\n" +
+        refs.map((s, i) => `[R${i + 1}] ${s.title} (${s.url})\n${s.extract}`).join("\n\n")
+    );
+  }
+  if (wiki.length) {
     parts.push(
       "Researched background (from Wikipedia; you may rely on these facts):\n" +
-        sources.map((s, i) => `[${i + 1}] ${s.title} (${s.url})\n${s.extract}`).join("\n\n")
+        wiki.map((s, i) => `[${i + 1}] ${s.title} (${s.url})\n${s.extract}`).join("\n\n")
     );
   }
   if (notes) parts.push(`Author's own notes (treat as accurate):\n${notes}`);
@@ -185,6 +195,32 @@ Return ONLY JSON:
   "tags": ["2-4 short lowercase blog category tags, e.g. python, machine learning"],
   "imageAlt": "concise, descriptive alt text (max 120 chars) for a featured image illustrating this article",
   "imageQuery": "2-4 word stock-photo search query for the featured image"
+}`,
+    },
+  ];
+}
+
+/** Work out the brief (topic, keywords, audience) from the author's reference pages. */
+export function briefFromReferencesPrompt(sources) {
+  return [
+    {
+      role: "system",
+      content: "You are an editor for a technology blog (data science, AI, machine learning, Python, software development). You plan original articles. Reply with JSON only.",
+    },
+    {
+      role: "user",
+      content: `The author wants ONE new, original blog post that draws on these reference pages:
+
+${sources.map((s, i) => `[R${i + 1}] ${s.title} (${s.url})\n${s.extract.slice(0, 1500)}`).join("\n\n")}
+
+Decide what the new post should be about: the common subject of the pages, with a useful angle for readers. Do not simply copy a page's title.
+Return ONLY JSON:
+{
+  "topic": "specific article topic / working title, 6-14 words",
+  "focusKeyword": "2-4 word phrase people would search for",
+  "keywords": ["3-6 related search phrases"],
+  "audience": "who the article is for, max 8 words",
+  "tone": "one of: technical, educational, professional, conversational"
 }`,
     },
   ];
