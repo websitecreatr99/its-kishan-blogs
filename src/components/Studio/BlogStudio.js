@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { apiGet, apiSend, apiStream, setStudioPassword } from "./api";
+import { apiGet, apiSend, apiStream, logout } from "./api";
 import { Button, Notice, Badge, inputClass, Card } from "./ui";
 import BriefPanel from "./BriefPanel";
 import OutlinePanel from "./OutlinePanel";
@@ -52,11 +52,9 @@ function seoFromServer(seo) {
   return { ...seo, keywords: toText(seo.keywords), tags: toText(seo.tags) };
 }
 
-export default function BlogStudio() {
+export default function BlogStudio({ user = "admin" }) {
   const [status, setStatus] = useState(null);
   const [statusError, setStatusError] = useState("");
-  const [needsPassword, setNeedsPassword] = useState(false);
-  const [passwordInput, setPasswordInput] = useState("");
   const [model, setModel] = useState("");
   const [view, setView] = useState("write");
 
@@ -91,7 +89,6 @@ export default function BlogStudio() {
 
   const handleError = useCallback((e) => {
     if (e?.name === "AbortError") return;
-    if (e?.status === 401) setNeedsPassword(true);
     setError(e?.message || String(e));
   }, []);
 
@@ -100,7 +97,6 @@ export default function BlogStudio() {
   const applyStatus = useCallback((s) => {
     setStatus(s);
     setStatusError("");
-    setNeedsPassword(false);
     const names = s.llm.models.map((m) => m.name);
     setModel((current) => {
       if (current && names.includes(current)) return current;
@@ -112,7 +108,6 @@ export default function BlogStudio() {
   }, []);
 
   const applyStatusError = useCallback((e) => {
-    if (e.status === 401) setNeedsPassword(true);
     setStatusError(e.message);
   }, []);
 
@@ -446,7 +441,6 @@ export default function BlogStudio() {
       setDirty(false);
       loadLibrary();
     } catch (e) {
-      if (e.status === 401) setNeedsPassword(true);
       setPublishError(e.message);
     } finally {
       setBusy(null);
@@ -499,30 +493,13 @@ export default function BlogStudio() {
     }
   }
 
-  function submitPassword(e) {
-    e.preventDefault();
-    setStudioPassword(passwordInput);
-    setPasswordInput("");
-    loadStatus().then(loadLibrary);
+  async function onLogout() {
+    if (busy || !confirmDiscard()) return;
+    setDirty(false);
+    await logout();
   }
 
   // ---------- render ----------
-
-  if (needsPassword) {
-    return (
-      <main className="mx-auto flex min-h-[60vh] max-w-sm items-center px-5">
-        <Card title="Blog Studio" subtitle="Enter the studio password (BLOG_STUDIO_PASSWORD)." className="w-full">
-          <form onSubmit={submitPassword} className="space-y-3">
-            <input type="password" className={inputClass} value={passwordInput} onChange={(e) => setPasswordInput(e.target.value)} autoFocus aria-label="Password" />
-            <Button type="submit" variant="primary" className="w-full">
-              Unlock
-            </Button>
-            {statusError && <Notice kind="error">{statusError}</Notice>}
-          </form>
-        </Card>
-      </main>
-    );
-  }
 
   const llm = status?.llm;
   return (
@@ -533,6 +510,10 @@ export default function BlogStudio() {
           <p className="text-sm text-gray">Free, self-hosted blog generation with local open-source models.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm text-gray">Signed in as {user}</span>
+          <Button variant="ghost" onClick={onLogout} disabled={Boolean(busy)}>
+            Log out
+          </Button>
           <Button variant="primary" onClick={onNew} disabled={Boolean(busy)}>
             + Generate new blog
           </Button>

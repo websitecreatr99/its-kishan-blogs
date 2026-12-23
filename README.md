@@ -119,17 +119,33 @@ Nothing is ever published automatically.
 ### 2. Configure
 
 ```bash
-cp .env.example .env.local   # then edit; every studio setting is optional
+cp .env.example .env.local   # then edit
 ```
 
-Key settings (see `.env.example` for all of them): `OLLAMA_MODEL`, `BLOG_STUDIO_AUTHOR`, `UNSPLASH_ACCESS_KEY`, `PEXELS_API_KEY`, `BLOG_STUDIO_PASSWORD`.
+Key settings (see `.env.example` for all of them): `OLLAMA_MODEL`, `BLOG_STUDIO_AUTHOR`, `UNSPLASH_ACCESS_KEY`, `PEXELS_API_KEY`.
+
+#### Admin login (required)
+
+The studio is admin-only. Create your login once:
+
+```bash
+npm run studio:hash-password
+```
+
+Enter a username and a password (at least 10 characters; typing is hidden). The command prints three lines, `ADMIN_USERNAME`, `ADMIN_PASSWORD_HASH` and `ADMIN_SESSION_SECRET`. Paste them into `.env.local` and restart `npm run dev`. Then sign in at `http://localhost:3000/admin/login`; opening `/studio` or `/admin` sends you there automatically.
+
+- Only the scrypt **hash** of your password is stored, never the password.
+- Sessions last 12 hours, in a signed `HttpOnly`, `SameSite=Strict` cookie.
+- **Log out** signs you out on every device. Changing your password or `ADMIN_SESSION_SECRET` does the same.
+- After 5 wrong attempts, logins from that client are blocked for 15 minutes.
+- Forgot the password? Run `npm run studio:hash-password` again and replace the lines in `.env.local`.
 
 ### 3. Run
 
 ```bash
 npm install
 npm run dev
-# open http://localhost:3000/studio
+# open http://localhost:3000/admin/login, sign in, and you land in the studio
 ```
 
 The status bar shows whether the model server is reachable and lets you pick any installed model.
@@ -180,7 +196,7 @@ The site is statically generated, so a scheduled post (future `publishedAt`) is 
 ### Security
 
 - The studio and its API (`/api/studio/*`) return 404 in production unless `BLOG_STUDIO_ENABLED=true`. Hosted platforms like Vercel cannot write files anyway, so use the studio locally.
-- Without `BLOG_STUDIO_PASSWORD`, only `localhost` requests are accepted. Every API call needs a custom header, which blocks cross-site request forgery from other websites.
+- Every studio page and API call requires the admin login (see "Admin login"). API calls also need a custom header, which together with the `SameSite=Strict` cookie blocks cross-site request forgery.
 - API keys stay server-side and are never sent to the browser. Image downloads are looked up by provider ID, never from a URL the browser sends.
 
 ### Tests
@@ -189,7 +205,7 @@ The site is statically generated, so a scheduled post (future `publishedAt`) is 
 npm run test:studio
 ```
 
-28 tests using Node's built-in test runner. They cover SEO scoring, slugs, FAQ and JSON-LD schema, MDX escaping and validation, front-matter round-trips, access control, the Ollama and OpenAI-compatible streaming clients (against a local protocol-compatible test server), the full outline → article → SEO → draft → publish pipeline, scheduling, overwrite protection, internal links, and reference-link reading (text extraction and blocking of private network addresses).
+36 tests using Node's built-in test runner. They cover SEO scoring, slugs, FAQ and JSON-LD schema, MDX escaping and validation, front-matter round-trips, access control, the Ollama and OpenAI-compatible streaming clients (against a local protocol-compatible test server), the full outline → article → SEO → draft → publish pipeline, scheduling, overwrite protection, internal links, reference-link reading (text extraction and blocking of private network addresses), and the admin login (password hashing, signed sessions, expiry, tampering, logout revocation, rate limiting, safe redirects).
 
 ### Changes to the existing site (backward-compatible)
 

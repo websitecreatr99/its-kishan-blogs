@@ -27,7 +27,6 @@ export function getStudioConfig() {
     enabled: env.BLOG_STUDIO_ENABLED
       ? bool(env.BLOG_STUDIO_ENABLED)
       : isDev,
-    password: env.BLOG_STUDIO_PASSWORD || "",
     author: env.BLOG_STUDIO_AUTHOR || "KishanBlogs",
 
     llm: {
