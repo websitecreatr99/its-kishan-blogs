@@ -1,5 +1,6 @@
-import crypto from "crypto";
 import { getStudioConfig } from "./config";
+import { getAuthConfig, verifySessionToken, readCookie, SESSION_COOKIE } from "./auth";
+import { getSessionsValidAfter } from "./session-store";
 
 /** Error carrying an HTTP status and a message that is safe to show in the UI. */
 export class StudioError extends Error {
@@ -25,21 +26,13 @@ export function jsonError(error) {
   );
 }
 
-function safeEqual(a, b) {
-  const ha = crypto.createHash("sha256").update(String(a)).digest();
-  const hb = crypto.createHash("sha256").update(String(b)).digest();
-  return crypto.timingSafeEqual(ha, hb);
-}
-
-const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
-
 /**
  * Access gate for every studio API route.
  * - Studio must be enabled (on by default in `next dev`, off in production).
  * - Requests must carry the custom `x-blog-studio` header. Browsers cannot send
  *   custom headers cross-origin without a CORS preflight (which we never approve),
- *   so this blocks CSRF from other websites.
- * - If BLOG_STUDIO_PASSWORD is set it must match; otherwise only localhost is allowed.
+ *   so this blocks CSRF from other websites (on top of the SameSite=Strict cookie).
+ * - The admin must be logged in: a valid signed session cookie is required.
  */
 export function assertStudioAccess(request) {
   const config = getStudioConfig();
@@ -49,21 +42,15 @@ export function assertStudioAccess(request) {
   if (request.headers.get("x-blog-studio") !== "1") {
     throw new StudioError("Missing studio request header.", 403);
   }
-  if (config.password) {
-    const supplied = request.headers.get("x-studio-password") || "";
-    if (!supplied || !safeEqual(supplied, config.password)) {
-      throw new StudioError("Invalid or missing studio password.", 401, { needsPassword: true });
-    }
-  } else {
-    const host = (request.headers.get("host") || "").replace(/:\d+$/, "");
-    if (!LOCAL_HOSTS.has(host)) {
-      throw new StudioError(
-        "Blog Studio only accepts requests from localhost unless BLOG_STUDIO_PASSWORD is set.",
-        403
-      );
-    }
+  const auth = getAuthConfig();
+  if (!auth.configured) {
+    throw new StudioError(`Admin login is not set up: ${auth.problems.join(" ")} See README "Admin login".`, 503, { needsLogin: true });
   }
-  return config;
+  const session = verifySessionToken(readCookie(request.headers.get("cookie"), SESSION_COOKIE), auth, Date.now(), getSessionsValidAfter());
+  if (!session) {
+    throw new StudioError("Your session has expired or you are not logged in. Please log in again.", 401, { needsLogin: true });
+  }
+  return { ...config, session };
 }
 
 export async function readJsonBody(request, maxBytes = 2 * 1024 * 1024) {

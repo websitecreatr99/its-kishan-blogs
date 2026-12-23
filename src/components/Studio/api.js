@@ -2,8 +2,6 @@
 
 /** Browser-side client for /api/studio/*. */
 
-const PASSWORD_KEY = "blog-studio-password";
-
 export class ApiError extends Error {
   constructor(message, status, data) {
     super(message);
@@ -12,19 +10,23 @@ export class ApiError extends Error {
   }
 }
 
-export function setStudioPassword(pw) {
-  try {
-    if (pw) sessionStorage.setItem(PASSWORD_KEY, pw);
-    else sessionStorage.removeItem(PASSWORD_KEY);
-  } catch {}
+// The session itself travels in an httpOnly cookie; this header blocks CSRF.
+function headers(extra = {}) {
+  return { "x-blog-studio": "1", ...extra };
 }
 
-function headers(extra = {}) {
-  let pw = "";
-  try {
-    pw = sessionStorage.getItem(PASSWORD_KEY) || "";
-  } catch {}
-  return { "x-blog-studio": "1", ...(pw ? { "x-studio-password": pw } : {}), ...extra };
+/** Send the admin back to the login page when the session is missing or expired. */
+function redirectToLogin() {
+  // Full page load on purpose: the server re-checks the session cookie.
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+  window.location.assign(`/admin/login?next=${encodeURIComponent(window.location.pathname)}`);
+}
+
+export async function logout() {
+  await fetch("/api/admin/logout", { method: "POST", headers: headers() }).catch(() => {});
+  // Full page load on purpose: drops all in-memory article state after logout.
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+  window.location.assign("/admin/login");
 }
 
 async function handle(res) {
@@ -32,6 +34,7 @@ async function handle(res) {
   try {
     data = await res.json();
   } catch {}
+  if (res.status === 401 && data?.details?.needsLogin) redirectToLogin();
   if (!res.ok) {
     const problems = data?.details?.problems;
     const msg = (data?.error || `Request failed (HTTP ${res.status})`) + (problems ? `\n• ${problems.join("\n• ")}` : "");

@@ -8,7 +8,8 @@
     "postbuild": "next-sitemap",
     "start": "next start",
     "lint": "eslint .",
-    "test:studio": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./tests/blog-studio/register.mjs --test \"tests/blog-studio/*.test.mjs\""
+    "test:studio": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./tests/blog-studio/register.mjs --test \"tests/blog-studio/*.test.mjs\"",
+    "studio:hash-password": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./tests/blog-studio/register.mjs scripts/studio-hash-password.mjs"
   },
   "dependencies": {
     "@lottiefiles/dotlottie-react": "^0.21.1",

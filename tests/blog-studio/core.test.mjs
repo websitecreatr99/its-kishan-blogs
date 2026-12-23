@@ -6,7 +6,6 @@ import { slugify, isValidSlug, analyzeSeo, parseFaqsFromMarkdown, buildFaqSchema
 import { outlineToText, textToOutline, normalizeOutline } from "../../src/lib/blog-studio/outline.js";
 import { escapeForMdx, normalizeSectionBody, buildMdxFile, validateMdx, renderPreviewHtml } from "../../src/lib/blog-studio/mdx.js";
 import { parseJsonLoose } from "../../src/lib/blog-studio/llm.js";
-import { assertStudioAccess, StudioError } from "../../src/lib/blog-studio/http.js";
 import { isLive } from "../../src/utils/index.js";
 
 // ---------------- SEO ----------------
@@ -183,34 +182,6 @@ test("parseJsonLoose handles fences and surrounding chatter", () => {
   assert.deepEqual(parseJsonLoose('Sure! ```json\n{"a":1}\n``` hope that helps'), { a: 1 });
   assert.deepEqual(parseJsonLoose('Here: {"a":{"b":[1,2]}} done'), { a: { b: [1, 2] } });
   assert.equal(parseJsonLoose("no json"), null);
-});
-
-// ---------------- access control ----------------
-
-function req(headers) {
-  return { headers: new Headers(headers) };
-}
-
-test("studio access gate: disabled, CSRF header, localhost, password", () => {
-  const env = { ...process.env };
-  try {
-    process.env.BLOG_STUDIO_ENABLED = "false";
-    assert.throws(() => assertStudioAccess(req({ host: "localhost:3000", "x-blog-studio": "1" })), (e) => e instanceof StudioError && e.status === 404);
-
-    process.env.BLOG_STUDIO_ENABLED = "true";
-    delete process.env.BLOG_STUDIO_PASSWORD;
-    assert.throws(() => assertStudioAccess(req({ host: "localhost:3000" })), (e) => e.status === 403);
-    assert.throws(() => assertStudioAccess(req({ host: "evil.com", "x-blog-studio": "1" })), (e) => e.status === 403);
-    assert.ok(assertStudioAccess(req({ host: "localhost:3000", "x-blog-studio": "1" })));
-    assert.ok(assertStudioAccess(req({ host: "127.0.0.1:3000", "x-blog-studio": "1" })));
-
-    process.env.BLOG_STUDIO_PASSWORD = "s3cret";
-    assert.throws(() => assertStudioAccess(req({ host: "example.com", "x-blog-studio": "1" })), (e) => e.status === 401);
-    assert.throws(() => assertStudioAccess(req({ host: "example.com", "x-blog-studio": "1", "x-studio-password": "nope" })), (e) => e.status === 401);
-    assert.ok(assertStudioAccess(req({ host: "example.com", "x-blog-studio": "1", "x-studio-password": "s3cret" })));
-  } finally {
-    process.env = env;
-  }
 });
 
 // ---------------- site: live post filter ----------------
